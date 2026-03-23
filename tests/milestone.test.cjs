@@ -199,6 +199,84 @@ describe('milestone complete command', () => {
     assert.ok(archivedReq.includes('**TEST-01**'), 'original requirement items should be preserved');
   });
 
+  test('archives research directory when it exists', () => {
+    fs.writeFileSync(
+      path.join(tmpDir, '.planning', 'ROADMAP.md'),
+      `# Roadmap v1.0\n`
+    );
+    fs.writeFileSync(
+      path.join(tmpDir, '.planning', 'STATE.md'),
+      `# State\n\n**Status:** In progress\n**Last Activity:** 2025-01-01\n**Last Activity Description:** Working\n`
+    );
+
+    // Create research directory with files
+    const researchDir = path.join(tmpDir, '.planning', 'research');
+    fs.mkdirSync(researchDir, { recursive: true });
+    fs.writeFileSync(path.join(researchDir, 'STACK.md'), '# Stack\nNode.js + Express\n');
+    fs.writeFileSync(path.join(researchDir, 'FEATURES.md'), '# Features\nAuth, API\n');
+    fs.writeFileSync(path.join(researchDir, 'SUMMARY.md'), '# Summary\nKey findings\n');
+
+    const result = runGsdTools('milestone complete v1.0 --name MVP', tmpDir);
+    assert.ok(result.success, `Command failed: ${result.error}`);
+
+    const output = JSON.parse(result.output);
+    assert.strictEqual(output.archived.research, true, 'research should be archived');
+
+    // Verify archived files exist
+    const archiveDir = path.join(tmpDir, '.planning', 'milestones', 'v1.0-research');
+    assert.ok(fs.existsSync(path.join(archiveDir, 'STACK.md')), 'archived STACK.md should exist');
+    assert.ok(fs.existsSync(path.join(archiveDir, 'FEATURES.md')), 'archived FEATURES.md should exist');
+    assert.ok(fs.existsSync(path.join(archiveDir, 'SUMMARY.md')), 'archived SUMMARY.md should exist');
+
+    // Originals should still be in place (copy, not move)
+    assert.ok(fs.existsSync(path.join(researchDir, 'STACK.md')), 'original STACK.md should remain');
+    assert.ok(fs.existsSync(path.join(researchDir, 'FEATURES.md')), 'original FEATURES.md should remain');
+    assert.ok(fs.existsSync(path.join(researchDir, 'SUMMARY.md')), 'original SUMMARY.md should remain');
+  });
+
+  test('handles missing research directory gracefully', () => {
+    fs.writeFileSync(
+      path.join(tmpDir, '.planning', 'ROADMAP.md'),
+      `# Roadmap v1.0\n`
+    );
+    fs.writeFileSync(
+      path.join(tmpDir, '.planning', 'STATE.md'),
+      `# State\n\n**Status:** In progress\n**Last Activity:** 2025-01-01\n**Last Activity Description:** Working\n`
+    );
+    // No .planning/research/ directory
+
+    const result = runGsdTools('milestone complete v1.0 --name MVP', tmpDir);
+    assert.ok(result.success, `Command failed: ${result.error}`);
+
+    const output = JSON.parse(result.output);
+    assert.strictEqual(output.archived.research, false, 'research should not be archived when dir missing');
+  });
+
+  test('archives all files in research directory including non-standard ones', () => {
+    fs.writeFileSync(
+      path.join(tmpDir, '.planning', 'ROADMAP.md'),
+      `# Roadmap v1.0\n`
+    );
+    fs.writeFileSync(
+      path.join(tmpDir, '.planning', 'STATE.md'),
+      `# State\n\n**Status:** In progress\n**Last Activity:** 2025-01-01\n**Last Activity Description:** Working\n`
+    );
+
+    const researchDir = path.join(tmpDir, '.planning', 'research');
+    fs.mkdirSync(researchDir, { recursive: true });
+    fs.writeFileSync(path.join(researchDir, 'ARCHITECTURE.md'), '# Architecture\n');
+    fs.writeFileSync(path.join(researchDir, 'PITFALLS.md'), '# Pitfalls\n');
+    fs.writeFileSync(path.join(researchDir, 'CUSTOM-NOTES.md'), '# Custom research notes\n');
+
+    const result = runGsdTools('milestone complete v1.0 --name MVP', tmpDir);
+    assert.ok(result.success, `Command failed: ${result.error}`);
+
+    const archiveDir = path.join(tmpDir, '.planning', 'milestones', 'v1.0-research');
+    assert.ok(fs.existsSync(path.join(archiveDir, 'ARCHITECTURE.md')), 'ARCHITECTURE.md should be archived');
+    assert.ok(fs.existsSync(path.join(archiveDir, 'PITFALLS.md')), 'PITFALLS.md should be archived');
+    assert.ok(fs.existsSync(path.join(archiveDir, 'CUSTOM-NOTES.md')), 'non-standard file should also be archived');
+  });
+
   test('STATE.md gets updated during milestone complete', () => {
     fs.writeFileSync(
       path.join(tmpDir, '.planning', 'ROADMAP.md'),

@@ -163,6 +163,30 @@ function cmdMilestoneComplete(cwd, version, options, raw) {
     fs.writeFileSync(path.join(archiveDir, `${version}-REQUIREMENTS.md`), archiveHeader + reqContent, 'utf-8');
   }
 
+  // Archive research directory (copy, not move — stays current until next milestone overwrites)
+  const researchDir = path.join(cwd, '.planning', 'research');
+  let researchArchived = false;
+  if (fs.existsSync(researchDir) && fs.statSync(researchDir).isDirectory()) {
+    try {
+      const researchFiles = fs.readdirSync(researchDir);
+      if (researchFiles.length > 0) {
+        const researchArchiveDir = path.join(archiveDir, `${version}-research`);
+        fs.mkdirSync(researchArchiveDir, { recursive: true });
+        for (const file of researchFiles) {
+          const srcPath = path.join(researchDir, file);
+          if (fs.statSync(srcPath).isFile()) {
+            fs.writeFileSync(
+              path.join(researchArchiveDir, file),
+              fs.readFileSync(srcPath, 'utf-8'),
+              'utf-8'
+            );
+          }
+        }
+        researchArchived = true;
+      }
+    } catch { /* intentionally empty */ }
+  }
+
   // Archive audit file if exists
   const auditFile = path.join(cwd, '.planning', `${version}-MILESTONE-AUDIT.md`);
   if (fs.existsSync(auditFile)) {
@@ -236,6 +260,7 @@ function cmdMilestoneComplete(cwd, version, options, raw) {
     archived: {
       roadmap: fs.existsSync(path.join(archiveDir, `${version}-ROADMAP.md`)),
       requirements: fs.existsSync(path.join(archiveDir, `${version}-REQUIREMENTS.md`)),
+      research: researchArchived,
       audit: fs.existsSync(path.join(archiveDir, `${version}-MILESTONE-AUDIT.md`)),
       phases: phasesArchived,
     },
